@@ -1,38 +1,29 @@
-version: "3.9"
-
-networks:
-  frontend:
-  backend:
-
-volumes:
-  postgres_data:
-  redis_data:
-  static_files:
-
 services:
 
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    env_file: .env.dev
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-network_routes}
-      POSTGRES_USER: ${POSTGRES_USER:-nro_user}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nro_user} -d ${POSTGRES_DB:-network_routes}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
-    expose:
-      - "5432"
 
+  # ── Redis ────────────────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    env_file: .env.dev
     command:
       - redis-server
       - --requirepass
@@ -47,14 +38,13 @@ services:
       - redis_data:/data
     networks:
       - backend
-    expose:
-      - "6379"
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
+  # ── Django (Gunicorn) ────────────────────────────────────────────────────────
   web:
     build:
       context: .
@@ -64,9 +54,10 @@ services:
     env_file: .env.dev
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-nro_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-network_routes}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+      COVERAGE_FILE: /tmp/.coverage
     volumes:
       - static_files:/app/staticfiles
     networks:
@@ -77,15 +68,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     expose:
       - "8000"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/schema/"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 20s
 
+  # ── DB Migration runner (one-shot) ───────────────────────────────────────────
   migrate:
     build:
       context: .
@@ -94,7 +88,7 @@ services:
     env_file: .env.dev
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-nro_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-network_routes}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
     command: >
       sh -c "
@@ -108,6 +102,7 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # ── NGINX (reverse proxy) ────────────────────────────────────────────────────
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
@@ -120,9 +115,21 @@ services:
     networks:
       - frontend
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "nginx", "-t"]
       interval: 30s
       timeout: 10s
       retries: 3
+
+# ── Networks ──────────────────────────────────────────────────────────────────
+networks:
+  frontend:
+  backend:
+
+# ── Volumes ───────────────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+  redis_data:
+  static_files:

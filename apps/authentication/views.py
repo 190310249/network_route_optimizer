@@ -70,18 +70,28 @@ class LoginView(TokenObtainPairView):
     throttle_classes = [LoginRateThrottle]
 
     def post(self, request, *args, **kwargs):
+        email = request.data.get("email")
+        user = User.objects.filter(email=email).first()
+
+        if user and user.is_account_locked:
+            return Response(
+                {"detail": "Account is locked. Try again later."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         response = super().post(request, *args, **kwargs)
-        if response.status_code == 200:
-            # Record IP on successful login
-            try:
-                user = User.objects.get(email=request.data.get("email", ""))
-                ip = _get_client_ip(request)
-                User.objects.filter(pk=user.pk).update(last_login_ip=ip)
-            except User.DoesNotExist:
-                pass
+
+        if response.status_code != 200:
+            if user:
+                user.record_failed_login()  
+            return response
+        if user:
+            user.reset_login_attempts()  
+
+            ip = _get_client_ip(request)
+            User.objects.filter(pk=user.pk).update(last_login_ip=ip)
+
         return response
-
-
 # ── Token Refresh ─────────────────────────────────────────────────────────────
 
 @extend_schema(tags=["Auth"])

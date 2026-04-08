@@ -1,63 +1,47 @@
-version: "3.9"
-
-# Extends the base compose for local development.
-# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
-
-networks:
-  frontend:
-  backend:
-
-volumes:
-  postgres_data:
-  redis_data:
-
 services:
 
+  # ── PostgreSQL (Dev override) ───────────────────────────────────────────────
   db:
-    image: postgres:16-alpine
     environment:
-      POSTGRES_DB: network_routes_dev
-      POSTGRES_USER: nro_user
-      POSTGRES_PASSWORD: devpassword
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "5432:5432"    # Expose for local tools (DBeaver, psql, etc.)
-    networks:
-      - backend
+      - "5432:5432"
 
+  # ── Redis (Dev override) ────────────────────────────────────────────────────
   redis:
-    image: redis:7-alpine
     command: redis-server --requirepass devredis
-    volumes:
-      - redis_data:/data
     ports:
       - "6379:6379"
-    networks:
-      - backend
 
+  # ── Django (Dev mode) ───────────────────────────────────────────────────────
   web:
     build:
       context: .
       dockerfile: Dockerfile
-      target: builder    # Use builder stage (has dev tools)
-    command: >
-      sh -c "
-        python manage.py migrate --noinput &&
-        python manage.py runserver 0.0.0.0:8000
-      "
-    env_file: .env.dev
+      target: builder  
+
+    command: python manage.py runserver 0.0.0.0:8000
+
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.development
-      DATABASE_URL: postgresql://nro_user:devpassword@db:5432/network_routes_dev
-      REDIS_URL: redis://:devredis@redis:6379/1
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      COVERAGE_FILE: /tmp/.coverage
+
     volumes:
-      - .:/app          # Live reload via bind mount
+      - .:/app   
+
     ports:
       - "8000:8000"
-    networks:
-      - frontend
-      - backend
+
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ── Disable nginx in dev (optional but recommended) ──────────────────────────
+  nginx:
+    profiles: ["prod"] 
