@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+.eggs/
+dist/
+build/
+*.egg-info/
+.installed.cfg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+dev.sqlite3
+staticfiles/
+media/
+
+# Environment files — NEVER commit these
+.env
+.env.prod
+.env.local
+# .env.dev and .env.example ARE committed (they have no real secrets)
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+coverage.xml
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Docker
+.docker/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TLS certs
+nginx/certs/*.pem
+nginx/certs/*.crt
+nginx/certs/*.key

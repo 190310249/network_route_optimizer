@@ -1,0 +1,63 @@
+version: "3.9"
+
+# Extends the base compose for local development.
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+networks:
+  frontend:
+  backend:
+
+volumes:
+  postgres_data:
+  redis_data:
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: network_routes_dev
+      POSTGRES_USER: nro_user
+      POSTGRES_PASSWORD: devpassword
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"    # Expose for local tools (DBeaver, psql, etc.)
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass devredis
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - backend
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder    # Use builder stage (has dev tools)
+    command: >
+      sh -c "
+        python manage.py migrate --noinput &&
+        python manage.py runserver 0.0.0.0:8000
+      "
+    env_file: .env.dev
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+      DATABASE_URL: postgresql://nro_user:devpassword@db:5432/network_routes_dev
+      REDIS_URL: redis://:devredis@redis:6379/1
+    volumes:
+      - .:/app          # Live reload via bind mount
+    ports:
+      - "8000:8000"
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      - db
+      - redis

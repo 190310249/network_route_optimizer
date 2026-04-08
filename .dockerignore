@@ -1,0 +1,29 @@
+# ── Secrets — NEVER bake into image ──────────────────────────────────────────
+.env
+.env.prod
+.env.local
+
+# ── Dev artifacts ─────────────────────────────────────────────────────────────
+.env.dev
+*.sqlite3
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# ── Version control ───────────────────────────────────────────────────────────
+.git/
+.gitignore
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+
+# ── Docs / misc ───────────────────────────────────────────────────────────────
+README.md
+Makefile
+docker-compose*.yml
+nginx/certs/
